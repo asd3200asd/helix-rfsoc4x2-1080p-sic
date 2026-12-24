@@ -161,4 +161,4 @@ Vivado 2024.1，目標 xczu48dr-ffvg1517-2-e。在 repo 根目錄：
 
 ## 授權
 
-GPLv3，見 [LICENSE](LICENSE)。第三方來源見 [docs/HELIX-upstream.md](docs/HELIX-upstream.md)。AMD／Xilinx 的 IP 依其各自授權。
+GPLv3，見 [LICENSE](LICENSE)。AMD／Xilinx 的 IP 依其各自授權。
