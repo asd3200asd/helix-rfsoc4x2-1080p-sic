@@ -138,7 +138,7 @@ Vivado 2024.1，目標 xczu48dr-ffvg1517-2-e。在 repo 根目錄：
 
     vivado -mode batch -source fpga/scripts/build_sic12d.tcl
 
-輸出在 `fpga/out/`。Release 的 bit：WNS +0.028 ns、WHS +0.001 ns；LUT 36.4 %、BRAM 61.9 %。原本的建置參考了前一次的布局結果；從這個 repo 全新建置**還沒有跑過**，時序可能需要多試幾種實作策略。
+輸出在 `fpga/out/`。Release 的 bit：WNS +0.028 ns、WHS +0.001 ns；LUT 36.4 %、BRAM 61.9 %。原本的建置參考了前一次的布局結果；從乾淨下載的 repo 已確認可以產生全部 IP 並展開整個設計（無缺檔、無錯誤）；完整的合成與布線**還沒有跑過**，時序可能需要多試幾種實作策略。
 
 ## 目錄
 
