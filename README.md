@@ -1,62 +1,96 @@
-# HELIX RFSoC4x2 — 雙向同頻全雙工 1080p 視訊＋數位自干擾消除（SIC）
+# HELIX RFSoC4x2 sic12d — 雙向同頻全雙工視訊＋數位自干擾消除（SIC）＋FPGA 逐級觀測
 
-兩片 RFSoC4x2 在**同一頻率、同一時間**互相傳送攝影機 1080p H.264 視訊，兩片板子都用 SIC 消掉自己發射的訊號，只收對方的。PC 端板子把收到的畫面放在 DisplayPort 螢幕上；Mac 端板子收到的畫面在 Mac 的 Safari 裡播放，同一頁可以開關 SIC、看消除量。
+兩片 RFSoC4x2 在**同一頻率、同一時間**互相傳送攝影機 H.264 視訊（1080p 或 4K）。兩片板子都用全數位 SIC 消掉自己發射的訊號，只收對方的；FPGA 內另有一套不影響資料路徑的逐級觀測，從 ADC 輸入一路看到解碼輸出。
 
 ## Demo
 
-[Watch the live RFSoC4x2 OTA video demonstration on YouTube](https://www.youtube.com/watch?v=WX1ZLYbwIeA).
+[Watch the live RFSoC4x2 OTA video demonstration on YouTube](https://www.youtube.com/watch?v=WX1ZLYbwIeA)
 
-目前版本：**sic6**（FPGA 映像在 [sic6 Release](../../releases/tag/sic6)）。基於 [HELIX](docs/HELIX-upstream.md)（split 6、N_RE 73、QPSK、r=490/1024）。
+FPGA 映像在 [sic12d Release](../../releases/tag/sic12d)。基於 [HELIX](docs/HELIX-upstream.md)（split 6、N_RE 73、QPSK、r=490/1024，佔用頻寬約 210 MHz）。
 
-## 結果（2026-11-15，1080p，PC 端與 Mac 端同時雙向）
+## 特色
 
-| 執行 | 長度 | PC → Mac | Mac → PC | 丟棄 burst | PC 端 DisplayPort 追趕跳格 |
-|---|---|---|---|---|---|
-| e43 | 600 s | 193645/193663（**99.991 %**） | 151429/151430（**99.999 %**） | 0 / 0 | 37 |
-| e42 | 600 s | 181719/181756（**99.980 %**） | 215513/215513（**100.000 %**） | 0 / 0 | 139（PC 端也跑 SIC 量測服務時） |
+- **雙向同頻全雙工**：兩個方向的頻帶完全重疊，沒有類比消除電路。
+- **8 tap 複數 FIR 數位 SIC**，在 RF-ADC 之後、AGC 之前。
+- **SIC 自動保護（guard）**：FPGA 內的 SIC 量測單元持續監看殘餘自干擾；轉換器增益或相位突然改變時，直接修正係數，不必停下來重新校準。
+- **逐級觀測**：24 個被動觀測點，涵蓋 ADC、SIC、AGC、濾波、同步、OFDM 解調、等化、相位追蹤、解映射到 LDPC 輸出。
+- **即時觀看**：PC 端板子用 DisplayPort 螢幕，Mac 端用 Safari，同一頁可以開關 SIC、看消除量。
 
-數字是 TB（1337 位元組的視訊區塊）層級：接收端收到的正確 TB 數對發送端送出的不重複 TB 數。
+## 結果
 
-**延遲**（兩片板子的時鐘以 NTP 同步，兩個方向一起算可消去時鐘差）：攝影機寫出 → 對方板子收到的檔案 **0.15 s 以內**（e36、e43）；PC 端 DisplayPort 的餵入端一般只落後收到的檔案約 0.06 s（播放器內部另計），Mac 端 Safari 收到就解碼。
+兩片板子同時雙向傳送，天線相距 10～15 cm，實機量測。數字是 TB（1337 位元組的視訊區塊）層級。
 
-**SIC 開 vs 關**（e44，兩片板子每 12 秒一起切換；數字是 Mac 端板子收 PC 端攝影機時的即時量測，見下面的展示頁）：
+### 1080p，每次 1 小時
 
-| | SIC 開 | SIC 關 |
+| 執行 | PC → Mac 漏收 | Mac → PC 漏收 | 備註 |
+|---|---|---|---|
+| LH1 | **0** / 2,876,570 | **0** / 2,882,068 | 每方向約 8.3 Mbit/s |
+| LV21 | 4 | 1 | 同時記錄排隊時間與串流雜湊 |
+| LV31 | 1 | **0** / 2,888,370 | Mac → PC 整條 3.78 GB 串流逐位元組一致 |
+
+### 4K（3840×2160），5 分鐘
+
+| 方向 | 收到 | 比例 |
 |---|---|---|
-| 自干擾消除量 | **31.5～38.0 dB** | 0 dB |
-| SIR（對方訊號 ÷ 自干擾） | +22.7～+28.0 dB | −4.4～−7.5 dB |
-| 壞封包比例 | 3.7～4.1 % | **36.9～43.8 %** |
+| PC → Mac | 299,326 / 299,326 | **100 %** |
+| Mac → PC | 298,721 / 298,727 | **99.998 %** |
 
-每一步改了什麼與數據見 [docs/results.md](docs/results.md)。
+### 延遲與恢復
+
+| 項目 | 結果 |
+|---|---|
+| 攝影機寫出 → 對方主機收到（中位數） | 約 **6.7 ms**，1 小時不累積 |
+| 攝影機寫出 → 發射（p99） | 21～24 ms |
+| 增益或轉換器設定突變後的消除量（16 次事件） | guard 開 **30.9 dB**，關 8.4 dB |
+| 同一測試 PC 端漏收 | guard 開 **0**，關 1,535 |
+| SIC 消除量（30 分鐘，PC 端 p10／p50／p90） | 35.7／37.1／38.0 dB |
+
+量測條件與更多數據見 [docs/results.md](docs/results.md)。
+
+## 逐級觀測
+
+觀測邏輯只接收訊號，不驅動任何功能電路；實作後的網表檢查確認，觀測邏輯接到功能電路的負載為 0（[報告](fpga/reports/netlist_passivity12d.txt)）。
+
+| 位置 | 觀測點 | 內容 |
+|---|---|---|
+| ADC 輸出（SIC 之前） | B00 I／Q | 功率、峰值、削波 |
+| SIC 輸出 | B01 I／Q | 功率、峰值、削波 |
+| AGC 輸出 | B02 I／Q | 功率、峰值、削波 |
+| 降取樣濾波輸出 | B04 四路 | 功率、峰值、削波 |
+| 同步切槽輸出（SSB） | B05 I／Q | 每個時槽的功率 |
+| OFDM 解調輸出 | B07 I／Q | 每個時槽的功率 |
+| MMSE 等化輸出 | B10 I／Q | 每個時槽的功率 |
+| 相位追蹤（PTRS）輸出 | B12 I／Q | 每個時槽的功率 |
+| 接收尾端輸入 | B13 I／Q | 拍數、停頓 |
+| LLR／封裝 | B14 兩點 | 拍數、停頓 |
+| LDPC 解碼輸出 | B15 兩路 | CRC-32、TB 標頭 |
+| SIC 量測單元 | 0x0C | 殘餘自干擾的 8 tap 相關與 SIC 前後功率 |
+
+每筆紀錄 32 位元組，帶 245.76 MHz 時間戳與序號，經 DMA 寫到板上記憶體，可以逐時槽對齊，找出第一個出錯的級。
 
 ## 怎麼運作
 
-- 兩片板子都載入 `helix_nlsg_sic6.bit`：
-  - 接收端在 RF-ADC 之後、AGC 之前有 8 tap 複數 FIR SIC（`fpga/src/rtl/sic/`），每次執行在填充訊號上校準一次。
-  - SSB 同步區塊（SSB IP 1.3）：時槽間隔保護；可在執行時選擇偵測 PSS0 或 PSS1，選中的 PSS 相關值必須大於另一個才算偵測。
-  - stream_manager 1.2：發射 burst 還在送時到達的 `triggerTX` 會連同長度記下來接著送，並在 reg0 bit2 回報「還在送」；`board/helix_ctrl_service.py` 等前一個 burst 送完才放行下一個。
-- `board/host/src/examples/fdx_bidi_claude.cpp`（每片板子同時發自己的攝影機、收對方的）：
-  - TB 長度欄位帶節點編號，收到自己編號的 TB 一律丟掉。
-  - 每個 TB 送 3 次，分散在連續的 burst；碼率高時自動減少（最少 2 次）。
-  - 每個發射 trigger 帶序號；控制服務對同一個序號只執行一次、重複的只回 ACK，所以 ACK 遺失時主機可以安全地重送，直到確認才送資料。
-  - 收到第一個視訊位元組之前先發填充 burst，讓 SIC 在資料送出前就校準好並開啟。
-- `board/sic/bidi/bidi_run.sh`：重載 bit、起服務（執行目錄放在 RAM，結束後才寫回 SD 卡）、啟動 `fdx_bidi_claude` 與即時檢視；收到 `go` 後由 `orchestrate2.py` 校準 SIC 並開啟，2 秒後開攝影機。
-- PC 端 DisplayPort（`VIEW_DP=1`）：`dp_feed.py` 跟著收到的檔案最新處餵給 ffplay，ffplay 以 16 位元（螢幕本身的格式）全螢幕顯示、解碼每一幀但每兩幀顯示一幀（板子沒有 GPU，軟體繪製全螢幕 1080p 最多約 20 fps）。
-- Mac 端展示（`sic_api.py`＋`demo.html`＋`view_server.py`＋`view.html`，只在 Mac 端板子上跑）：板子只把收到的位元組串流給 Safari 解碼（WebCodecs）；`sic_api.py` 提供 SIC 開關與每秒一次的自干擾消除量量測（擷取 8192 個樣本，從發射參考訊號擬合出 ADC 上的自干擾，算 SIC 之後剩多少）。它在 bit 載入後才啟動、下次載入前先停掉（bit 重載時讀 PL 暫存器會讓 CPU 卡死）。
-- 頻率：PC 端 1649.985 MHz、Mac 端 1650 MHz。兩片板子的晶振在同一設定下差約 16～17 kHz（接近半個子載波間距），PC 端設低 15 kHz 後兩個方向都在約 2 kHz 內；兩個訊號的頻寬完全重疊。
+- 兩片板子都載入 `helix_nlsg_sic9xc.bit`（sic12d 的部署檔名，程式依 `sic9` 開頭的名稱套用設定）。
+- `board/host/src/examples/fdx_bidi_claude.cpp`：同時發自己的攝影機、收對方的。每個 TB 帶節點編號，收到自己的一律丟掉；預設每個 TB 送 2 次，分散在連續的 burst。
+- 兩片板子發不同的同步序列（PSS0／PSS1），接收端只認對方的，避免鎖到自己。
+- `board/sic/bidi/bidi_run.sh`：載入 bit、啟動服務、校準 SIC、啟動 guard 與即時檢視。攝影機等 SIC 打開後才開始送。
+- `board/sic/bidi/sic_guard.py`：讀 SIC 量測單元；殘餘超過門檻時把係數乘上一個複數增益，修不回來才重新擬合。
+- 發射端停住時，`recover.sh` 會自動重載並恢復。
+- 頻率：PC 端 1649.985 MHz、Mac 端 1650 MHz。PC 端設低 15 kHz 是為了抵消兩片板子的晶振差；換板子要重量。
 
 ## 需要的東西
 
-- 兩片 RFSoC4x2，PYNQ 3.1 映像，`xilinx` 帳號可免密碼 sudo；各接一支 UVC 攝影機（`/dev/video0`，H.264 1920×1080）與 ffmpeg／ffplay。
+- 兩片 RFSoC4x2，PYNQ 3.1 映像，`xilinx` 帳號可免密碼 sudo；各接一支 UVC 攝影機（`/dev/video0`，H.264）與 ffmpeg。
 - 每片板子的 DAC B、ADC B 各接一支天線。
-- FPGA 映像：[sic6 Release](../../releases/tag/sic6) 的 `helix_nlsg_sic6.bit`／`.hwh`（兩片板子用同一個）。
-- PC 端板子接 DisplayPort 螢幕；Mac 用 Safari（實測這支攝影機的 H.264 在 Safari 18.6 正常，Chrome 157 解碼失敗）。
+- PC 端板子接 DisplayPort 螢幕；Mac 用 Safari。
 
 ## 安裝（兩片板子都做）
 
-板端工作目錄固定為 `/home/xilinx/claude_nlsg_20261110`，把 `board/` 的內容整個放進去，再放入 `helix_nlsg_sic6.bit`／`.hwh`：
+板端工作目錄固定為 `/home/xilinx/claude_nlsg_20261110`。把 `board/` 的內容整個放進去，再放入 Release 的 `helix_nlsg_sic9xc.bit`／`.hwh`：
 
-    cd /home/xilinx/claude_nlsg_20261110/host
+    cd /home/xilinx/claude_nlsg_20261110
+    gcc -O2 -shared -fPIC nl_bridge_core.c -o libnlbridge.so
+    cd host
     cmake -S src -B build && cmake --build build --target HELIX
     g++ -O3 -std=c++17 src/examples/fdx_bidi_claude.cpp src/examples/helpers.cpp build/libHELIX.a -pthread -o build/fdx_bidi_claude
 
@@ -66,41 +100,65 @@
 
     B0='ssh xilinx@<PC 端板子>' B1='ssh xilinx@<Mac 端板子>' VIEW_DP=1 bash tools/run_pair.sh demo 600
 
-`B0`／`B1` 是「在那片板子上執行 `bash -s`」的指令，要跳板就寫成 `B1='ssh user@跳板 ssh xilinx@<板子>'`。腳本會設時脈、兩邊啟動、同時 `go`、攝影機錄指定秒數、互相複製原始檔、兩邊各跑 `holes.py`。結果在每片板子的 `sic/bidi/<run>/`。
+4K：
 
-可用環境變數（預設＝上表的設定）：`VIEW_DP`（1＝PC 端 DisplayPort 全螢幕播放）、`REPEAT`（3）、`SIC_API`（預設只在 Mac 端板子）、`BIT`（sic6）、`IFG`（250000）、`HOLDOFF`（58980 拍＝240 µs）、`AGC`（1200）、`RXN`（1000000）、`BUSY`（1）。
+    B0='...' B1='...' VSIZE=3840x2160 REPEAT=3 SIC_API=0 bash tools/run_pair.sh demo4k 300
+
+`B0`／`B1` 是「在那片板子上執行 `bash -s`」的指令，要跳板就寫成 `B1='ssh user@跳板 ssh xilinx@<板子>'`。結果在每片板子的 `sic/bidi/<run>/`。
+
+| 變數 | 預設 | 意思 |
+|---|---|---|
+| `REPEAT` | 2 | 每個 TB 送幾次 |
+| `VSIZE` | 1920x1080 | 攝影機解析度 |
+| `GUARD` | 1 | SIC 自動保護；0 關、`dry` 只記錄 |
+| `VIEW_DP` | 0 | 1＝PC 端 DisplayPort 全螢幕播放 |
+| `SAVE_VIDEO` | 1 | 長時間執行設 0，不保留攝影機原始檔 |
+| `MHASH` | 0 | 1＝邊傳邊算串流雜湊，供逐位元組比對 |
 
 ### Mac 端展示頁
-
-執行期間從 Mac 開一條 ssh 通道到 Mac 端板子，再用 Safari 開：
 
     ssh -N -L 18750:127.0.0.1:18750 -L 18751:127.0.0.1:18751 xilinx@<Mac 端板子>
     # Safari 開 http://localhost:18751/
 
-頁面左邊是 PC 端攝影機經無線到 Mac 端板子、在這台 Mac 解碼的畫面；右邊是 Mac 端板子的 SIC 開／關按鈕、自動 A/B（每 15 秒切換）、自干擾消除量、SIR、收到的 TB 與壞封包、最近 3 分鐘的圖（SIC 關的時段塗紅）；下面是兩個方向同時在送的資料量。Mac → PC 的畫面在 PC 端的 DisplayPort 螢幕上。
+左邊是經無線收到的畫面，右邊是 SIC 開關、自動 A/B、自干擾消除量、SIR 與壞封包比例。
+
+### 讀逐級觀測
+
+執行期間在板子上另開一個終端機。先設 `GUARD=0`，因為 guard 也在用同一個觀測 DMA：
+
+    cd /home/xilinx/claude_nlsg_20261110/obs
+    sudo env BOARD=RFSoC4x2 XILINX_XRT=/usr /usr/local/share/pynq-venv/bin/python3 obs_reader.py --seconds 10 --out obs.bin
+    python3 obs_join.py --help
+
+只能在 bit 載入且時脈正常時讀取，否則處理器會停住。
 
 ## 重建 FPGA 映像
 
-Vivado 2024.1，目標 xczu48dr-ffvg1517-2-e。從 sic6 Release 下載 `helix-build-ip.tar.gz` 在 repo 根目錄解開，然後跑兩次（Vivado 在同一個 session 升級 IP 後會當掉）：
+Vivado 2024.1，目標 xczu48dr-ffvg1517-2-e。在 repo 根目錄：
 
-    vivado -mode batch -source fpga/scripts/build_sic6_1_upgrade.tcl
-    vivado -mode batch -source fpga/scripts/build_sic6_2_impl.tcl
+    vivado -mode batch -source fpga/scripts/build_sic12d.tcl
 
-輸出 `fpga/out/helix_nlsg_sic6.bit`／`.hwh`。從乾淨 clone 照這兩步重建過：WNS +0.0146 ns，與 Release 的 bit 相同。改過的 IP 原始碼在 `fpga/ip_mod/`，XSim 測試在 `fpga/sim/`。
+輸出在 `fpga/out/`。Release 的 bit：WNS +0.028 ns、WHS +0.001 ns；LUT 36.4 %、BRAM 61.9 %。原本的建置參考了前一次的布局結果；從這個 repo 全新建置**還沒有跑過**，時序可能需要多試幾種實作策略。
 
 ## 目錄
 
 | 路徑 | 內容 |
 |---|---|
-| `board/` | 板端工作目錄的檔案：服務（`run_stack.sh`、`nl_tap_bridge.py`、`helix_ctrl_service.py`、`network_layer.*`）、載入 bit、SIC 控制（`sic_ctl.py`、`sic_model.py`、`sic_fit.py`）、時脈 |
-| `board/sic/bidi/` | `bidi_run.sh`、`orchestrate2.py`、`holes.py`、即時檢視（`view_server.py`、`view.html`、`dp_feed.py`）、展示（`sic_api.py`、`demo.html`）、量測（`sic_ab.py`、`lat_probe.sh`） |
+| `board/` | 板端工作目錄：服務、載入 bit、SIC 控制、時脈 |
+| `board/sic/bidi/` | 執行腳本、SIC 校準與 guard、恢復、即時檢視、展示頁 |
+| `board/obs/` | 逐級觀測的讀取、解碼、對齊與即時顯示 |
 | `board/host/` | HELIX host 函式庫、`fdx_bidi_claude.cpp`、SSB 波形 |
 | `tools/run_pair.sh` | 從控制電腦同時跑兩片板子 |
-| `fpga/` | Vivado 工程、RTL、XDC、LDPC TX HLS、建置腳本、改過的 IP、XSim 測試 |
+| `fpga/p_sic12b/` | Vivado 工程、RTL（`src/rtl/sic`、`src/rtl/obs`）、XDC |
+| `fpga/` 其他資料夾 | 工程引用的 IP 與原始碼 |
+| `fpga/reports/` | 時序、資源、被動性檢查報告 |
 
 ## 已知限制
 
-- 偶爾（約幾分鐘一次）某片板子的發射端與 FPGA 之間的網路輸入整個停住，發射端就停到重新執行為止；每個 TB 送 6 次（負載約 90 %）時最常發生，送 3 次的 10 分鐘測試都沒有發生。原因在 FPGA 網路輸入那一段，軟體看不到，還在查。
-- PC 端 DisplayPort 每兩幀顯示一幀（約 12.5 fps）。
-- SIC 消除量每次執行重新校準，約 18～40 dB 之間變動。
-- 兩片板子的頻率差是這兩片的晶振量出來的；換板子要重量。
+- 偶爾有單一 TB 的兩份副本都沒被偵測到（1 小時 0～5 個），原因還沒查出來。
+- 只在 10～15 cm、板子靜止時測過長時間執行。
+- PC 端 DisplayPort 每兩幀顯示一幀；板子無法即時解碼 4K，只顯示關鍵幀。
+
+## 授權
+
+GPLv3，見 [LICENSE](LICENSE)。AMD／Xilinx 的 IP 依其各自授權。

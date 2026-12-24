@@ -14,6 +14,7 @@ def last_sps(end):
 p = last_sps(os.path.getsize(f)); pos = p if p is not None else 0; skips = 0; tlog = 0.0   # 2026-11-15: POS <t> <pos> <size> every 0.5 s (latency measurement)
 while True:
     sz = os.path.getsize(f)
+    if sz < pos: pos = 0   # 2026-11-15: bidi_run.sh truncates the file in long runs (SAVE_VIDEO=0); the writer appends, so new bytes continue the stream
     if time.time() - tlog >= 0.5: tlog = time.time(); print('POS %.3f %d %d' % (tlog, pos, sz), file=sys.stderr, flush=True)
     if sz - pos > maxlag:
         p = last_sps(sz)

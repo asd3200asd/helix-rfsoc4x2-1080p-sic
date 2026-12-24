@@ -1,0 +1,2 @@
+observer leaf cells: 63855  output pins: 164180  loads: 309194
+non-observer loads (excluding PS SAXIGP4/MAXIGP0): 0

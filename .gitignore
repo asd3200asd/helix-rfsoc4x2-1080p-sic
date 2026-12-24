@@ -1,0 +1,17 @@
+__pycache__/
+*.pyc
+*.log
+*.jou
+*.dcp
+.Xil/
+libnlbridge.so
+board/*.bit
+board/*.hwh
+board/host/build/
+fpga/out/
+fpga/p_sic12b/project/*.cache/
+fpga/p_sic12b/project/*.gen/
+fpga/p_sic12b/project/*.hw/
+fpga/p_sic12b/project/*.runs/
+fpga/p_sic12b/project/*.sim/
+fpga/p_sic12b/project/*.ip_user_files/

@@ -1,6 +1,7 @@
 #include "../include/radio_control.h"
 #include "../include/defines.h"
 #include <cmath>
+#include <cstdlib>
 #include <iostream>
 
 namespace helix {
@@ -416,13 +417,17 @@ void radio_control::configure_rx_blocks(uint8_t rx_split){
 
     //configure phase tracking
     set_rx_phase_tracking_param(radio_config.bw,radio_config.phase_tracking,radio_config.equalization,radio_config.ofdm);
+    // 2026-11-16 HELIX_V122_RX=1 (sic6/v122 QAM bit): the v122 RX tail (M-QAM demapper + rate recovery) has a different register
+    // ABI; the application programs its Qm/profile after setup (fdx_bidi_claude, Codex qam122_probe), so the legacy demapper and
+    // LDPC decoder parameters must not be written.
+    const bool v122_rx = std::getenv("HELIX_V122_RX") != nullptr;
     //configure demapper
-    set_rx_demap_param(radio_config.num_sch, radio_config.mod_order);
+    if (!v122_rx) set_rx_demap_param(radio_config.num_sch, radio_config.mod_order);
 
     //configure ldpc decoder
     auto ldpc_config = get_LDPC_config(radio_config.tbs, radio_config.code_rate,radio_config.num_sch*radio_config.mod_order,radio_config.mod_order);
     radio_config.ldpc_segmented_length= ldpc_config.K*ldpc_config.C;
-    set_rx_ldcp_param(ldpc_config);
+    if (!v122_rx) set_rx_ldcp_param(ldpc_config);
 }
 
 void radio_control::configure_tx_blocks(uint8_t tx_split){
