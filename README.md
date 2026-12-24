@@ -1,4 +1,4 @@
-# HELIX RFSoC4x2 sic12d — 雙向同頻全雙工視訊＋數位自干擾消除（SIC）＋FPGA 逐級觀測
+# RFSoC4x2 sic12d — 雙向同頻全雙工視訊＋數位自干擾消除（SIC）＋FPGA 逐級觀測
 
 兩片 RFSoC4x2 在**同一頻率、同一時間**互相傳送攝影機 H.264 視訊（1080p 或 4K）。兩片板子都用全數位 SIC 消掉自己發射的訊號，只收對方的；FPGA 內另有一套不影響資料路徑的逐級觀測，從 ADC 輸入一路看到解碼輸出。
 
@@ -6,7 +6,7 @@
 
 [Watch the live RFSoC4x2 OTA video demonstration on YouTube](https://www.youtube.com/watch?v=WX1ZLYbwIeA)
 
-FPGA 映像在 [sic12d Release](../../releases/tag/sic12d)。基於 [HELIX](docs/HELIX-upstream.md)（split 6、N_RE 73、QPSK、r=490/1024，佔用頻寬約 210 MHz）。
+FPGA 映像在 [sic12d Release](../../releases/tag/sic12d)。波形：OFDM，QPSK、碼率 490/1024、N_RE 73，佔用頻寬約 210 MHz。
 
 ## 特色
 
@@ -147,7 +147,7 @@ Vivado 2024.1，目標 xczu48dr-ffvg1517-2-e。在 repo 根目錄：
 | `board/` | 板端工作目錄：服務、載入 bit、SIC 控制、時脈 |
 | `board/sic/bidi/` | 執行腳本、SIC 校準與 guard、恢復、即時檢視、展示頁 |
 | `board/obs/` | 逐級觀測的讀取、解碼、對齊與即時顯示 |
-| `board/host/` | HELIX host 函式庫、`fdx_bidi_claude.cpp`、SSB 波形 |
+| `board/host/` | host 函式庫、`fdx_bidi_claude.cpp`、SSB 波形 |
 | `tools/run_pair.sh` | 從控制電腦同時跑兩片板子 |
 | `fpga/p_sic12b/` | Vivado 工程、RTL（`src/rtl/sic`、`src/rtl/obs`）、XDC |
 | `fpga/` 其他資料夾 | 工程引用的 IP 與原始碼 |
@@ -161,4 +161,4 @@ Vivado 2024.1，目標 xczu48dr-ffvg1517-2-e。在 repo 根目錄：
 
 ## 授權
 
-GPLv3，見 [LICENSE](LICENSE)。AMD／Xilinx 的 IP 依其各自授權。
+GPLv3，見 [LICENSE](LICENSE)。第三方來源見 [docs/HELIX-upstream.md](docs/HELIX-upstream.md)。AMD／Xilinx 的 IP 依其各自授權。
