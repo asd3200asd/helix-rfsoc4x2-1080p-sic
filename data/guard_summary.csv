@@ -1,0 +1,7 @@
+run,date,guard,events,cancellation_after_db_median,pc_tb_lost,bad_packets_percent,bad_packets_percent_without_filler
+GA1A,2026-11-20,on,16,30.9,0,2.42,0.148
+GA2B,2026-11-20,off,16,8.4,1535,6.2,3.349
+GB1A,2026-11-22,on,16,32.9,10,3.31,0.213
+GB2B,2026-11-22,off,16,8.5,3576,9.28,6.236
+GB3B,2026-11-22,off,16,8.6,2620,8.63,5.82
+GB4A,2026-11-22,on,16,36.7,5,3.26,0.152
