@@ -6,7 +6,9 @@
 
 [Watch the live RFSoC4x2 OTA video demonstration on YouTube](https://www.youtube.com/watch?v=WX1ZLYbwIeA)
 
-FPGA 映像在 [sic12d Release](../../releases/tag/sic12d)。波形：OFDM，QPSK、碼率 490/1024、N_RE 73，佔用頻寬約 210 MHz。
+**下載請用 [sic12d-1 Release](../../releases/tag/sic12d-1)**，步驟見[安裝](#安裝)。舊的 sic12d Release 附的原始碼編譯會失敗，不要用；兩版的 FPGA 映像相同。
+
+波形：OFDM，QPSK、碼率 490/1024、N_RE 73，佔用頻寬約 210 MHz。
 
 ## 特色
 
@@ -45,7 +47,7 @@ FPGA 映像在 [sic12d Release](../../releases/tag/sic12d)。波形：OFDM，QPS
 | 同一測試 PC 端漏收 | guard 開 **0**，關 1,535 |
 | SIC 消除量（30 分鐘，PC 端 p10／p50／p90） | 35.7／37.1／38.0 dB |
 
-量測條件與更多數據見 [docs/results.md](docs/results.md)。
+量測條件與更多數據見 [docs/results.md](docs/results.md)，原始紀錄與圖在 [data/](data/README.md)。
 
 ## 逐級觀測
 
@@ -76,23 +78,75 @@ FPGA 映像在 [sic12d Release](../../releases/tag/sic12d)。波形：OFDM，QPS
 - `board/sic/bidi/bidi_run.sh`：載入 bit、啟動服務、校準 SIC、啟動 guard 與即時檢視。攝影機等 SIC 打開後才開始送。
 - `board/sic/bidi/sic_guard.py`：讀 SIC 量測單元；殘餘超過門檻時把係數乘上一個複數增益，修不回來才重新擬合。
 - 發射端停住時，`recover.sh` 會自動重載並恢復。
-- 頻率：PC 端 1649.985 MHz、Mac 端 1650 MHz。PC 端設低 15 kHz 是為了抵消兩片板子的晶振差；換板子要重量。
+- 頻率：PC 端 1649.985 MHz、Mac 端 1650 MHz。PC 端設低 15 kHz 是為了抵消這兩片板子的晶振差；換板子要重量，做法見[換板子要重量頻率](#換板子要重量頻率)。
 
 ## 需要的東西
 
-- 兩片 RFSoC4x2，PYNQ 3.1 映像，`xilinx` 帳號可免密碼 sudo；各接一支 UVC 攝影機（`/dev/video0`，H.264）與 ffmpeg。
-- 每片板子的 DAC B、ADC B 各接一支天線。
-- PC 端板子接 DisplayPort 螢幕；Mac 用 Safari。
+- **板子**：兩片 RFSoC4x2，SD 卡裝 PYNQ 3.1 映像，要能上網裝套件。[PYNQ 官網](https://www.pynq.io/)預設給的是 4.x，請在舊版裡選 RFSoC4x2 的 v3.1.1；sic12d 沒有在 4.x 上測過的紀錄。
+- **攝影機**：每片板子一支 UVC 攝影機，接在 `/dev/video0`。攝影機要能**自己輸出 H.264**（1920×1080；跑 4K 要 3840×2160），只有 MJPEG 的不能用。測試時用過的型號有 j5create JVCU435。
+- **天線**：每片板子的 DAC B、ADC B 各接一支，直接鎖在板子上，兩片板子相距 10～15 cm。測試時用的是 ADALM-PLUTO 附的天線（適用 824～894 MHz、1710～2170 MHz）。
+- **螢幕**：PC 端板子接 DisplayPort 螢幕，而且板子的 X 桌面要在跑；Mac 用 Safari。沒有螢幕就不要設 `VIEW_DP=1`。
+- **控制電腦**：能 ssh 到兩片板子的電腦，有 `bash`、`git`、`curl`（Linux、macOS，或 Windows 的 Git Bash）。
 
-## 安裝（兩片板子都做）
+> **發射前請注意：** 中心頻率 1650 MHz、頻寬約 210 MHz，大約佔用 1545～1755 MHz，包含 GPS L1（1575.42 MHz）和行動通訊頻段。請先確認當地法規並取得許可，或在屏蔽環境裡測試。
 
-板端工作目錄固定為 `/home/xilinx/claude_nlsg_20261110`。把 `board/` 的內容整個放進去，再放入 Release 的 `helix_nlsg_sic9xc.bit`／`.hwh`：
+## 安裝
+
+### 1. 下載（控制電腦）
+
+    git clone --branch sic12d-1 --depth 1 https://github.com/asd3200asd/helix-rfsoc4x2-1080p-sic.git
+    cd helix-rfsoc4x2-1080p-sic/board
+    R=https://github.com/asd3200asd/helix-rfsoc4x2-1080p-sic/releases/download/sic12d-1
+    for f in helix_nlsg_sic9xc.bit helix_nlsg_sic9xc.hwh SHA256SUMS.txt; do curl -fL -o $f $R/$f; done
+    sha256sum -c SHA256SUMS.txt      # macOS 用 shasum -a 256 -c SHA256SUMS.txt
+    cd ..
+
+最後兩個檔都要顯示 `OK`。git 顯示 `detached HEAD` 是正常的。
+
+### 2. 設定板子（兩片都做一次）
+
+先讓控制電腦不用密碼就能登入。腳本會連線很多次，每次都問密碼就跑不下去：
+
+    ssh-keygen -t ed25519            # 已經有金鑰就跳過
+    ssh-copy-id xilinx@<板子>
+
+再登入板子，安裝工具，並讓 `xilinx` 帳號免密碼使用 sudo：
+
+    sudo apt update && sudo apt install -y build-essential cmake ffmpeg v4l-utils
+    echo 'xilinx ALL=(ALL) NOPASSWD:ALL' | sudo tee /etc/sudoers.d/xilinx-nopasswd
+    sudo chmod 440 /etc/sudoers.d/xilinx-nopasswd && sudo visudo -c
+
+免密碼 sudo 等於登入的人都有最高權限，板子請只放在自己的網路裡。
+
+### 3. 複製並編譯（控制電腦，兩片都做一次）
+
+板端工作目錄固定為 `/home/xilinx/claude_nlsg_20261110`，腳本裡寫死了，不要改名。在剛才下載的資料夾裡執行：
+
+    B='ssh xilinx@<板子>'
+    W=/home/xilinx/claude_nlsg_20261110
+    COPYFILE_DISABLE=1 tar -C board -cf - . | $B "mkdir -p $W && tar -C $W -xf -"
+    $B "cd $W && gcc -O2 -shared -fPIC nl_bridge_core.c -o libnlbridge.so"
+    $B "cd $W/host && cmake -S src -B build && cmake --build build --target HELIX"
+    $B "cd $W/host && g++ -O3 -std=c++17 src/examples/fdx_bidi_claude.cpp src/examples/helpers.cpp build/libHELIX.a -pthread -o build/fdx_bidi_claude"
+
+### 4. 檢查（在板子上，還沒開始傳輸時）
 
     cd /home/xilinx/claude_nlsg_20261110
-    gcc -O2 -shared -fPIC nl_bridge_core.c -o libnlbridge.so
-    cd host
-    cmake -S src -B build && cmake --build build --target HELIX
-    g++ -O3 -std=c++17 src/examples/fdx_bidi_claude.cpp src/examples/helpers.cpp build/libHELIX.a -pthread -o build/fdx_bidi_claude
+    ls -l libnlbridge.so host/build/fdx_bidi_claude helix_nlsg_sic9xc.bit helix_nlsg_sic9xc.hwh
+    sudo -n true && echo SUDO_OK
+    sudo ffmpeg -y -f v4l2 -input_format h264 -video_size 1920x1080 -framerate 30 -i /dev/video0 -c copy -t 3 -f h264 /tmp/cam.h264 && ls -l /tmp/cam.h264
+    bash set_clocks.sh
+    sudo env BOARD=RFSoC4x2 XILINX_XRT=/usr /usr/local/share/pynq-venv/bin/python3 -B -u stepA_load_probe_sic9xc.py --load
+
+| 看到什麼 | 代表 |
+|---|---|
+| 四個檔都列出來 | 編譯完成，FPGA 映像也在 |
+| `SUDO_OK` | 免密碼 sudo 設好了 |
+| `/tmp/cam.h264` 不是 0 | 攝影機能輸出 H.264。失敗時用 `v4l2-ctl -d /dev/video0 --list-formats-ext` 看它支援什麼 |
+| `CLOCKS_SET` | 時脈設好了 |
+| `LOADED` | FPGA 映像載入成功 |
+
+PC 端板子要接螢幕的話，再執行 `pgrep -a Xorg`，有輸出才表示桌面在跑。
 
 ## 執行
 
@@ -104,6 +158,12 @@ FPGA 映像在 [sic12d Release](../../releases/tag/sic12d)。波形：OFDM，QPS
 
     B0='...' B1='...' VSIZE=3840x2160 REPEAT=3 SIC_API=0 bash tools/run_pair.sh demo4k 300
 
+正常的話，兩片板子會先各印一行 `ONEWAY_READY`，跑完再各印一行 `ONEWAY_RESULT`。**沒看到兩行 `ONEWAY_READY` 就按 Ctrl-C**，腳本不會自己停；原因看那片板子的 `/tmp/bidi_<run>.log`（這裡的 `<run>` 是 `demo`）。
+
+**每次執行都要換一個名字**（例如 `demo1`、`demo2`）。用重複的名字，腳本會看到上次留下的紀錄，誤以為板子已經準備好。
+
+漏收數＝發送端那行的 `tx_unique` 減掉接收端那行的 `rx_good`。
+
 `B0`／`B1` 是「在那片板子上執行 `bash -s`」的指令，要跳板就寫成 `B1='ssh user@跳板 ssh xilinx@<板子>'`。結果在每片板子的 `sic/bidi/<run>/`。
 
 | 變數 | 預設 | 意思 |
@@ -112,15 +172,35 @@ FPGA 映像在 [sic12d Release](../../releases/tag/sic12d)。波形：OFDM，QPS
 | `VSIZE` | 1920x1080 | 攝影機解析度 |
 | `GUARD` | 1 | SIC 自動保護；0 關、`dry` 只記錄 |
 | `VIEW_DP` | 0 | 1＝PC 端 DisplayPort 全螢幕播放 |
-| `SAVE_VIDEO` | 1 | 長時間執行設 0，不保留攝影機原始檔 |
+| `SAVE_VIDEO` | 1 | 長時間執行設 0，不保留攝影機原始檔。這時沒有原始檔可以比對，看到兩行 `ONEWAY_RESULT` 就可以按 Ctrl-C，最後的比對會出錯，可以不管 |
 | `MHASH` | 0 | 1＝邊傳邊算串流雜湊，供逐位元組比對 |
+
+### 換板子要重量頻率
+
+每片板子的晶振都差一點點。程式裡的 1649.985 MHz 只適合測試用的那兩片，換板子就要自己找。做法是 Mac 端固定 1650 MHz，只改 PC 端，每個頻率跑 30 秒，挑壞封包最少的：
+
+    export B0='ssh xilinx@<PC 端板子>' B1='ssh xilinx@<Mac 端板子>'
+    for f in 1649.950 1649.960 1649.970 1649.980 1649.990 1650.000 1650.010 1650.020 1650.030 1650.040 1650.050; do
+      echo "== PC $f MHz"
+      sed "s/1649\.985/$f/g" tools/run_pair.sh > /tmp/run_pair_cal.sh
+      bash /tmp/run_pair_cal.sh cal_$(date +%H%M%S) 30 | grep ONEWAY_RESULT
+    done
+
+1. 每個頻率會印兩行，第一行是 PC 端收到的，第二行是 Mac 端收到的。算 `rx_bad` ÷ `rx_packets`，**兩行都要低**才算好。只印一行或沒印，就是那個頻率沒跑起來。
+2. 最好的點如果在最旁邊，就再往外掃；找到後，在它前後每 2～5 kHz 再掃一次。
+3. 把 `tools/run_pair.sh` 裡的 `f=1649.985` 改成找到的值。
+
+可以容許差多少還沒有量過，所以請挑兩邊都低的中間點，不要挑邊緣。
 
 ### Mac 端展示頁
 
+在 Mac 上開兩條連線，展示期間不要關：
+
     ssh -N -L 18750:127.0.0.1:18750 -L 18751:127.0.0.1:18751 xilinx@<Mac 端板子>
+    ssh -N -L 18761:127.0.0.1:18751 xilinx@<PC 端板子>      # 另開一個終端機；頁面上的 PC 端 SIC 開關要用
     # Safari 開 http://localhost:18751/
 
-左邊是經無線收到的畫面，右邊是 SIC 開關、自動 A/B、自干擾消除量、SIR 與壞封包比例。
+左邊是經無線收到的畫面，右邊是兩片板子的 SIC 開關、自干擾消除量、SIR 與壞封包比例。
 
 ### 讀逐級觀測
 
@@ -134,7 +214,13 @@ FPGA 映像在 [sic12d Release](../../releases/tag/sic12d)。波形：OFDM，QPS
 
 ## 重建 FPGA 映像
 
-Vivado 2024.1，目標 xczu48dr-ffvg1517-2-e。在 repo 根目錄：
+只想跑起來的話不用重建，直接用 Release 的映像。要重建，先準備：
+
+- **Vivado 2024.1.2**，Enterprise 版授權（Standard 版不支援 RFSoC）。
+- **SD-FEC IP 授權**：可在 AMD 的授權網站免費申請。
+- **RFSoC4x2 板子定義檔**：下載 [RealDigital 的 RFSoC4x2-BSP](https://github.com/RealDigitalOrg/RFSoC4x2-BSP)，在 `Vivado_init.tcl` 加一行 `set_param board.repoPaths [list "<RFSoC4x2-BSP 的位置>/board_files"]`。
+
+目標晶片 xczu48dr-ffvg1517-2-e。在 repo 根目錄：
 
     vivado -mode batch -source fpga/scripts/build_sic12d.tcl
 
@@ -152,6 +238,7 @@ Vivado 2024.1，目標 xczu48dr-ffvg1517-2-e。在 repo 根目錄：
 | `fpga/p_sic12b/` | Vivado 工程、RTL（`src/rtl/sic`、`src/rtl/obs`）、XDC |
 | `fpga/` 其他資料夾 | 工程引用的 IP 與原始碼 |
 | `fpga/reports/` | 時序、資源、被動性檢查報告 |
+| `data/` | 量測的原始紀錄與圖 |
 
 ## 已知限制
 
