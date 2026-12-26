@@ -1,6 +1,5 @@
-# Claude 2026-11-17: loader for the sic10 build, deployed on the boards as BIT=sic9obs (bidi_run.sh applies every
-# sic9* setting).  Default path (--load) is byte-for-byte the sic9 loader except the bit name, so the boot sequence of
-# the T0 passivity regression is identical.  Observer checks only on request, and only once the MTS/ADC clocks run
+# Loads helix_nlsg_sic9xc.bit (the sic12d bitstream); bidi_run.sh and recover.sh call it for BIT=sic9xc, the default.
+# Observer checks only on request, and only once the MTS/ADC clocks run
 # (set_clocks.sh): the observer registers sit in the adc_clk domain and an AXI read with that clock stopped hangs the PS.
 #   sudo python3 stepA_load_probe_sic9xc.py --load
 #   sudo python3 stepA_load_probe_sic9xc.py --obs-check [--obs SEC]     (bit already loaded, clocks running)

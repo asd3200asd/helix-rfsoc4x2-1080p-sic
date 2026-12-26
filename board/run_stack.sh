@@ -5,7 +5,7 @@
 cd /home/xilinx/claude_nlsg_20261110 || exit 1
 read -r PW
 L=${STACK_LOGDIR:-.}   # 2026-11-13: log directory (bidi_run.sh uses /dev/shm so the per-command log never waits for the SD card)
-BIT="${HELIX_BIT:-helix_nlsg.bit}"   # set HELIX_BIT=helix_nlsg_s6.bit for the split-6 build
+BIT="${HELIX_BIT:-helix_nlsg.bit}"   # bidi_run.sh sets HELIX_BIT=helix_nlsg_sic9xc.bit
 PY="env BOARD=RFSoC4x2 XILINX_XRT=/usr HELIX_BRIDGE_TIMING=${HELIX_BRIDGE_TIMING:-} HELIX_CTRL_TIMING=${HELIX_CTRL_TIMING:-} HELIX_BUSY=${HELIX_BUSY:-} ${HELIX_CTRL_BUSY+HELIX_CTRL_BUSY=$HELIX_CTRL_BUSY} HELIX_CORE=${HELIX_CORE:-} HELIX_NOSYNC=${HELIX_NOSYNC:-} HELIX_DAC_VOP=${HELIX_DAC_VOP:-} HELIX_ADC_DSA=${HELIX_ADC_DSA:-} HELIX_DAC_INVSINC=${HELIX_DAC_INVSINC:-} HELIX_TXG_GAIN=${HELIX_TXG_GAIN:-} /usr/local/share/pynq-venv/bin/python3 -B -u"
 if ps -eo args | grep -E 'nl_tap_bridge|helix_ctrl_service' | grep -v grep >/dev/null; then echo STACK_ALREADY_RUNNING; exit 1; fi
 B=$1; C=$2; shift 2

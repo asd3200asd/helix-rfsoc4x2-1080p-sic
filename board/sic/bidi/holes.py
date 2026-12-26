@@ -1,6 +1,11 @@
-"""Claude 2026-11-13: received.h264 vs remote_source.h264 in one run directory: overall, and after the first 3 % (SIC start-up)."""
+"""received.h264 vs remote_source.h264 in one run directory: overall, and after the first 3 % (SIC start-up).
+Without a camera file to compare with (SAVE_VIDEO=0, or a camera that sent nothing) it says so and ends normally."""
 import sys, os
-d = sys.argv[1]; s = open(os.path.join(d, 'remote_source.h264'), 'rb').read(); r = open(os.path.join(d, 'received.h264'), 'rb').read()
+d = sys.argv[1]; src = os.path.join(d, 'remote_source.h264')
+if not os.path.exists(src) or os.path.getsize(src) == 0:
+    print("nothing to compare: the other board's camera file is empty (normal with SAVE_VIDEO=0; otherwise see camera.log in that board's run directory)")
+    sys.exit(0)
+s = open(src, 'rb').read(); r = open(os.path.join(d, 'received.h264'), 'rb').read()
 p = q = 0; holes = []; foreign = 0; B = 4096; K = 48
 while q < len(r):
     n = min(B, len(r) - q)

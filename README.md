@@ -6,7 +6,7 @@
 
 [Watch the live RFSoC4x2 OTA video demonstration on YouTube](https://www.youtube.com/watch?v=WX1ZLYbwIeA)
 
-**下載請用 [sic12d-1 Release](../../releases/tag/sic12d-1)**，步驟見[安裝](#安裝)。舊的 sic12d Release 附的原始碼編譯會失敗，不要用；兩版的 FPGA 映像相同。
+**請照[安裝](#安裝)的步驟下載**：程式用這裡的最新版（main），FPGA 映像用 [sic12d-1 Release](../../releases/tag/sic12d-1)。Release 附的原始碼壓縮檔是舊版腳本，不要用；舊的 sic12d Release 連編譯都會失敗。兩個 Release 的 FPGA 映像相同。
 
 波形：OFDM，QPSK、碼率 490/1024、N_RE 73，佔用頻寬約 210 MHz。
 
@@ -47,7 +47,7 @@
 | 同一測試 PC 端漏收 | guard 開 **0**，關 1,535 |
 | SIC 消除量（30 分鐘，PC 端 p10／p50／p90） | 35.7／37.1／38.0 dB |
 
-量測條件與更多數據見 [docs/results.md](docs/results.md)，原始紀錄與圖在 [data/](data/README.md)。
+量測條件與更多數據見 [docs/results.md](docs/results.md)，原始紀錄與圖在 [data/](data/README.md)。沒有板子也可以玩：[data/iq/](data/iq/README.md) 有真實的收發訊號，用 Python 就能自己消掉自干擾。
 
 ## 逐級觀測
 
@@ -94,14 +94,14 @@
 
 ### 1. 下載（控制電腦）
 
-    git clone --branch sic12d-1 --depth 1 https://github.com/asd3200asd/helix-rfsoc4x2-1080p-sic.git
+    git clone --depth 1 https://github.com/asd3200asd/helix-rfsoc4x2-1080p-sic.git
     cd helix-rfsoc4x2-1080p-sic/board
     R=https://github.com/asd3200asd/helix-rfsoc4x2-1080p-sic/releases/download/sic12d-1
     for f in helix_nlsg_sic9xc.bit helix_nlsg_sic9xc.hwh SHA256SUMS.txt; do curl -fL -o $f $R/$f; done
     sha256sum -c SHA256SUMS.txt      # macOS 用 shasum -a 256 -c SHA256SUMS.txt
     cd ..
 
-最後兩個檔都要顯示 `OK`。git 顯示 `detached HEAD` 是正常的。
+最後兩個檔都要顯示 `OK`。
 
 ### 2. 設定板子（兩片都做一次）
 
@@ -158,9 +158,9 @@ PC 端板子要接螢幕的話，再執行 `pgrep -a Xorg`，有輸出才表示�
 
     B0='...' B1='...' VSIZE=3840x2160 REPEAT=3 SIC_API=0 bash tools/run_pair.sh demo4k 300
 
-正常的話，兩片板子會先各印一行 `ONEWAY_READY`，跑完再各印一行 `ONEWAY_RESULT`。**沒看到兩行 `ONEWAY_READY` 就按 Ctrl-C**，腳本不會自己停；原因看那片板子的 `/tmp/bidi_<run>.log`（這裡的 `<run>` 是 `demo`）。
+正常的話，兩片板子會先各印一行 `ONEWAY_READY`，跑完再各印一行 `ONEWAY_RESULT`。最多等 4 分鐘；**有一片沒準備好，腳本會印出那片板子的紀錄，把兩片都停下來再結束**。
 
-**每次執行都要換一個名字**（例如 `demo1`、`demo2`）。用重複的名字，腳本會看到上次留下的紀錄，誤以為板子已經準備好。
+**每次執行都要換一個名字**（例如 `demo1`、`demo2`）。名字用過了，腳本會提醒並停止，不會蓋掉舊的結果。
 
 漏收數＝發送端那行的 `tx_unique` 減掉接收端那行的 `rx_good`。
 
@@ -168,27 +168,27 @@ PC 端板子要接螢幕的話，再執行 `pgrep -a Xorg`，有輸出才表示�
 
 | 變數 | 預設 | 意思 |
 |---|---|---|
+| `F0`、`F1` | 1649.985、1650 | PC 端、Mac 端板子的頻率（MHz），見[換板子要重量頻率](#換板子要重量頻率) |
 | `REPEAT` | 2 | 每個 TB 送幾次 |
 | `VSIZE` | 1920x1080 | 攝影機解析度 |
 | `GUARD` | 1 | SIC 自動保護；0 關、`dry` 只記錄 |
 | `VIEW_DP` | 0 | 1＝PC 端 DisplayPort 全螢幕播放 |
-| `SAVE_VIDEO` | 1 | 長時間執行設 0，不保留攝影機原始檔。這時沒有原始檔可以比對，看到兩行 `ONEWAY_RESULT` 就可以按 Ctrl-C，最後的比對會出錯，可以不管 |
+| `SAVE_VIDEO` | 1 | 長時間執行設 0，不保留攝影機原始檔。這時沒有原始檔可以比對，最後會印 `nothing to compare`，是正常的 |
 | `MHASH` | 0 | 1＝邊傳邊算串流雜湊，供逐位元組比對 |
 
 ### 換板子要重量頻率
 
-每片板子的晶振都差一點點。程式裡的 1649.985 MHz 只適合測試用的那兩片，換板子就要自己找。做法是 Mac 端固定 1650 MHz，只改 PC 端，每個頻率跑 30 秒，挑壞封包最少的：
+每片板子的晶振都差一點點。預設的 1649.985 MHz 只適合測試用的那兩片，換板子就要自己找。做法是 Mac 端固定 1650 MHz，只改 PC 端，每個頻率跑 30 秒，挑壞封包最少的：
 
     export B0='ssh xilinx@<PC 端板子>' B1='ssh xilinx@<Mac 端板子>'
     for f in 1649.950 1649.960 1649.970 1649.980 1649.990 1650.000 1650.010 1650.020 1650.030 1650.040 1650.050; do
       echo "== PC $f MHz"
-      sed "s/1649\.985/$f/g" tools/run_pair.sh > /tmp/run_pair_cal.sh
-      bash /tmp/run_pair_cal.sh cal_$(date +%H%M%S) 30 | grep ONEWAY_RESULT
+      F0=$f bash tools/run_pair.sh cal_$(date +%m%d_%H%M%S) 30 | grep ONEWAY_RESULT
     done
 
-1. 每個頻率會印兩行，第一行是 PC 端收到的，第二行是 Mac 端收到的。算 `rx_bad` ÷ `rx_packets`，**兩行都要低**才算好。只印一行或沒印，就是那個頻率沒跑起來。
+1. 每個頻率會印兩行，第一行是 PC 端收到的，第二行是 Mac 端收到的。算 `rx_bad` ÷ `rx_packets`，**兩行都要低**才算好。出現 `STOP:` 或沒印滿兩行，就是那個頻率沒跑起來。
 2. 最好的點如果在最旁邊，就再往外掃；找到後，在它前後每 2～5 kHz 再掃一次。
-3. 把 `tools/run_pair.sh` 裡的 `f=1649.985` 改成找到的值。
+3. 之後每次執行都加上找到的值，例如 `F0=1649.990`。
 
 可以容許差多少還沒有量過，所以請挑兩邊都低的中間點，不要挑邊緣。
 

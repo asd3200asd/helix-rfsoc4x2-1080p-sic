@@ -1,26 +1,28 @@
 #!/usr/bin/env bash
 # Claude 2026-11-13: one board of the two-board full-duplex video test.
 # usage: bash sic/bidi/bidi_run.sh <run> <node 0|1> <freq_MHz> <camera_s>        then, on BOTH boards: touch sic/bidi/<run>/go
-#   1. reload helix_nlsg_$BIT.bit (default sic5) + services, start fdx_bidi_claude (both, filler bursts until the first video byte) reading
+#   1. reload helix_nlsg_$BIT.bit (default sic9xc, the sic12d bitstream) + services, start fdx_bidi_claude (both, filler bursts until the first video byte) reading
 #      sic/bidi/<run>/in.fifo and writing the received video to <run>/received.h264; start the live viewer; print ONEWAY_READY.
 #   2. when <run>/go appears: orchestrate2.py calibrates the SIC on the filler (CAL s after go) and switches it on 0.1 s later,
-#      the camera (1080p30 H.264, -c copy, camera_s seconds) starts CAMDELAY s after go -> source.h264 + in.fifo.
+#      the camera (H.264, VSIZE, -c copy, camera_s seconds) starts once this SIC is on and at least CAMMIN (7) s after go (camgate.sh)
+#      -> source.h264 + in.fifo.
 #      fdx_bidi_claude is stopped 15 s after the camera ends.
 # 2026-11-13 (evening): the run directory lives in RAM (/dev/shm/bidi/<run>; sic/bidi/<run> is a symlink) and is copied to the SD card by
 #   persist.sh PERSIST_DELAY (90) s after the program ends, or at the start of the next run.  SD-card write stalls had blocked the
 #   control service (log line per command) and the receive thread (packet log) for 1.6-3.8 s: TX trigger time-outs and receive gaps.
-# Environment (defaults = settings validated on 2026-11-13):
-#   IFG=250000 tx_ifg | HOLDOFF=58980 slot hold-off in 4.07 ns beats (240 us; the bit's built-in value is 196 us) | REPEAT=6 copies
-#   per TB, spread over consecutive bursts | AGC=<off|Vref> receive AGC while the SIC is on (default by board, see below; 800 is the library default) | CAL=0.3 | CAMDELAY=2
+# Environment (values shown = defaults):
+#   IFG=250000 tx_ifg | HOLDOFF=58980 slot hold-off in 4.07 ns beats (240 us; the bit's built-in value is 196 us) | REPEAT=2 copies
+#   per TB, spread over consecutive bursts | AGC=m6 receive AGC while the SIC is on (m<g> = constant gain g, or off, or a Vref; see below) | CAL=0.3 | CAMDELAY=2
+#   PSS=split: each board sends its own sync sequence and looks only for the other one | GUARD=1 SIC guard (0 off, dry = log only)
 #   RXN=1000000 packets per receive trigger (large, so a control-path hiccup does not stop reception)
 #   RRITER=0: sicqam5 SD-FEC iteration override (ONEWAY_RR_ITER: [5:0] max iterations, bit 6 stop on no change)
-#   TXWAIT=0 us / FLUSH=2 ms / HOLD=60 ms / HOLDP=0 (fdx's own defaults 3000 / 20 / 150): fdx latency knobs (ONEWAY_TXWAIT_US / _FLUSH_MS / _HOLD_MS / _HOLD_FROM_PROGRESS), see rtt/RESULTS
-#   NVAR=4 CE scaling_nVar multiplier (2026-11-19, see below; 1 = old behaviour)
+#   TXWAIT=0 us / FLUSH=2 ms / HOLD=60 ms / HOLDP=0 (fdx's own defaults 3000 / 20 / 150): fdx latency knobs (ONEWAY_TXWAIT_US / _FLUSH_MS / _HOLD_MS / _HOLD_FROM_PROGRESS)
+#   NVAR=4 CE scaling_nVar multiplier (see below; 1 = off)
 #   VIEW=1 browser view http://<board>:18750/ | VIEW_DP=1 also full screen on the board's DisplayPort monitor | MODE=rx|tx (diagnostics)
 set -u
 N=$1; NODE=$2; F=$3; SEC=$4
 # 2026-11-17 16QAM (QM>=4): the receiver's decoding falls behind back-to-back 16QAM slots: after ~40 slots in a row it drops 2 slots and
-# corrupts one, then again every 4-16 slots (feat/RESULTS_20261117.md, runs Q24/Q8).  The copies of a TB sit at the same place in
+# corrupts one, then again every 4-16 slots (runs Q24/Q8).  The copies of a TB sit at the same place in
 # consecutive bursts, so the same TBs were lost in all copies at every camera IDR (every 4 s; V3/V5: 82-117 TBs lost in 10 min).
 # Default for QM>=4: slot interval 300 us (QI3: 1 TB lost in 70 s, 37 at 250 us) and at most 36 slots per burst.
 # 16QAM is received best 50 MHz lower than QPSK: at 1650 MHz the Mac-side board lost ~5 % of the 16QAM copies at any gain, at 1600 MHz
@@ -28,23 +30,22 @@ N=$1; NODE=$2; F=$3; SEC=$4
 # (1650 / 1649.985); for QM>=4 it is moved down by QAM_SHIFT (50) MHz.  QAM_SHIFT=0 keeps the given frequency.
 if [ "${QM:-2}" -ge 4 ]; then F=$(awk "BEGIN{printf \"%.3f\", $F - ${QAM_SHIFT:-50}}"); fi
 if [ "${QM:-2}" -ge 4 ]; then IFG=${IFG:-300000}; MAXB=${MAXB:-36}; else IFG=${IFG:-250000}; MAXB=${MAXB:-256}; fi
-HOLDOFF=${HOLDOFF:-58980}; REPEAT=${REPEAT:-2};   # 2026-11-19 (siclink, user): default 3 -> 2.  With BIT=sic9sat (PTRS saturating) bad slots are ~1e-6 and REPEAT=3
+HOLDOFF=${HOLDOFF:-58980}; REPEAT=${REPEAT:-2};   # 2026-11-19: default 3 -> 2.  Since the PTRS output saturates instead of wrapping, bad slots are ~1e-6 and REPEAT=3
 #   capacity (~6.2 Mbit/s one way) was below the Mac camera (~7.2 Mbit/s): 90 s backlog after 516 s (VD1).  REPEAT=2 = +50 % capacity.
 #   History: 2026-11-17 REPEAT=2 lost 2 TBs PC->Mac in 10 min (run F1, before the PTRS wrap fix), REPEAT=3 0 (V4, V6).
  CAL=${CAL:-0.3}; CAMDELAY=${CAMDELAY:-2}
-# 2026-11-17 defaults changed after the two-board feature A/B (gh_repro/bidi/feat/RESULTS_20261117.md):
+# Defaults chosen in two-board A/B tests on 2026-11-17:
 #  - PSS=split is the default (each board transmits its own PSS and only looks for the other one): without it a receiver kept
 #    detecting its own transmitter's slots whenever the SIC residual rose and lost TBs in clusters (FA/FB: 40-99 TBs never received in
 #    180 s; with split, FC: 3 and 0).  The stall seen with split on 2026-11-15 was the packet_handler dead-lock fixed in sic7.
-#  - AGC by board: the AGC IP 1.1 follows the level with a 64-sample window until a slot is detected, which distorts the slot; a
-#    constant gain decodes better.  PC-side board (strong input): off (gain 1): 0.9-1.2 % bad instead of 2.6-7.8 % at Vref 1200.
-#    Mac-side board (weak input): Vref 8000 = gain pegged at x8: 0.25 % instead of 0.5 %.  AGC=<off|Vref> overrides.
+#  - AGC: a constant gain decodes better than a level-following AGC, whose 64-sample window distorts the slot.  sic9* bits: m6 (below).
+#    Older bits (AGC IP 1.1) have no m<g>: off on the PC-side board, Vref 8000 (gain pegged at x8) on the Mac-side board.
 #  - low latency by default: TXWAIT=0 FLUSH=2 (RTT 9.9 -> 3.7 ms) and HOLD=60 ms: the copies of a TB come up to two bursts later
 #    (2 x ~22 ms); HOLD=10 released 126 TBs in 180 s that arrived a little later.
 #  - 2026-11-17 sic9 (AGC IP 1.2): constant gain x6 on both boards.  REPEAT=1 at 1650 MHz (runs G2, J1650o): Mac->PC 0.00 %, PC->Mac
 #    0.06-0.08 % lost; at 1600 MHz the PC side lost 0.20-0.26 % at any gain (G1, H1-H3), 1550/1625/1700 MHz were worse.
 #    Use FREQ 1650 (Mac side) / 1649.985 (PC side).
-# 2026-11-20 (user decision D6): daily default bit = sic9xc (sic12d: sic11 + SIC measurement unit), so the SIC guard can run
+# Default bit since 2026-11-20 = sic9xc (sic12d: sic11 + SIC measurement unit), so the SIC guard can run
 BIT=${BIT:-sic9xc}
 # 2026-11-20 (item 2, margin sweeps MB/MI): DAC inverse sinc on by default (+3 dB on the weak Mac->PC direction: errors start 4.5 dB
 # later, no lost TB up to 13.5 dB attenuation vs 10.5 dB without; no capacity cost).  INVSINC=0 turns it off.
@@ -70,24 +71,21 @@ cd $W || exit 1
 if [ "${VIEW_DP:-0}" = 1 ]; then CB=${CTRL_BUSY-}; else CB=${CTRL_BUSY-${BUSY-1}}; fi
 # 2026-11-14: VSIZE=3840x2160 for the camera's 4K H.264 (about 11 Mbit/s; use REPEAT=3).  The board cannot decode 4K in real time,
 # so the DisplayPort player then shows only the IDR frames (every 100 frames, about 4 s).
-# BIT=sic6 (default): SSB IP 1.3 + stream_manager 1.2, see README.  PSS=split (optional, needs SSB IP 1.3): node 1 transmits PSS1
-# and its receiver looks for PSS0, node 0 the reverse.  2026-11-15: with split, 1080p at full load (REPEAT=6) stalled both
-# transmitters after 3-4 min (e24, e26); without it (default) 1080p and 4K ran 300 s without a dropped burst (e27, e28).
-RXSEL=""; SSBF=""   # 2026-11-17: sic9 = sicqam4 (QPSK QM=2 / 16QAM QM=4) + AGC IP 1.2 (constant gain AGC=m<g>)
-   # 2026-11-16: sic7 = sic6 + NetworkLayer packet_handler v2 (TX stall root cause fixed)
-# 2026-11-16 QAM: BIT=sicqam (Codex sic6/v122 QAM candidate, sha256 9e98f6b7) with QM=2|4|6|8 (fdx ONEWAY_QM, default 2 = QPSK) and
+# PSS=split (default): node 1 transmits PSS1 and its receiver looks for PSS0, node 0 the reverse.
+RXSEL=""; SSBF=""   # sic9* bits: QPSK (QM=2) / 16QAM (QM=4), AGC IP 1.2 (constant gain AGC=m<g>)
+# 2026-11-16 QAM: BIT=sicqam (an earlier QAM test bit, not released) with QM=2|4|6|8 (fdx ONEWAY_QM, default 2 = QPSK) and
 # CONSEC=1|2|4 (each TB sent N times back to back, soft-combined by the receiver's rate recovery; both boards the same).  The v122
 # RX tail needs its demapper/RR profile, so on that bit fdx always programs it (ONEWAY_V122_RX).
 case $BIT in sic9*) QM=${QM:-2}; case $QM in 2|4) ;; *) echo "FATAL sic9 carries QPSK (QM=2) and 16QAM (QM=4) only"; exit 2 ;; esac ;; esac
 QAMENV="${QM:+ONEWAY_QM=$QM} ${CONSEC:+ONEWAY_CONSEC=$CONSEC}"; case $BIT in sicqam*|sic9*) true ;; *) false ;; esac && QAMENV="$QAMENV ONEWAY_V122_RX=1"
-# the QAM candidate's own SSB slot (Codex fixtures/<qm>/ssb.txt, identical for 4/6/8, md5 ed095bc1); differs from the QPSK sic6 one
+# SSB slot of the QAM-capable bits (sic9* too); differs from the sic6 one
 case $BIT in sicqam*|sic9*) true ;; *) false ;; esac && [ -z "$SSBF" ] && SSBF=${QAM_SSB:-matlab/TX_data/QPSK/N_RE_73_RATE_490/slotFR2_CH1_SSB_TX1_v122.txt}
 if [ "${PSS:-split}" = split ]; then if [ "$NODE" = 1 ]; then SSBF=matlab/TX_data/QPSK/N_RE_73_RATE_490/slotFR2_CH1_SSB_TX1_PSS1.txt; RXSEL=0; else RXSEL=1; fi; fi
 VSIZE=${VSIZE:-1920x1080}; DP_SKIP=""; case $VSIZE in 3840x2160|2560x1440) DP_SKIP="-skip_frame nokey" ;; esac   # only 4K/1440p: the board cannot decode those in real time
 # 2026-11-20: observer readers and the SIC guard map the PL too; a bit reload while they run hangs the CPU -> stop them first
 for p in $(pgrep -f 'python3 .*([o]bs_reader|[s]ic_guard)\.py'); do sudo kill -INT $p 2>/dev/null; done; for i in $(seq 1 20); do pgrep -f 'python3 .*([o]bs_reader|[s]ic_guard)\.py' >/dev/null || break; sleep 0.25; done; sudo pkill -KILL -f 'python3 .*([o]bs_reader|[s]ic_guard)\.py'
 sudo pkill -KILL -f 'sic/bidi/[s]ic_api.py'; sudo pkill -KILL -f 'sic/bidi/[r]ecover.sh'; sudo pkill -KILL -f 'sic/bidi/[^ ]*/go'; sudo pkill -KILL -f '[f]fmpeg -nostdin'; sudo pkill -KILL -f 'sic/bidi/[v]iew_server.py'; sudo pkill -f '[f]fmpeg .*-f mpjpeg'; sudo pkill -f '[t]ail -c 0 -F .*received.h264'; sudo pkill -f '[f]fplay -hide_banner'; sudo pkill -f '[f]fmpeg .*-f sdl2'
-# 2026-11-13: up to 3 attempts.  After another bitstream (Codex R3) had been loaded, the bridge once died right after start-up with
+# 2026-11-13: up to 3 attempts.  After another bitstream had been loaded, the bridge once died right after start-up with
 # "DMA error ... status=0x00014019" and the host program reported "Platform is not available"; reloading the bit and restarting worked.
 # 2026-11-17 CPU placement: the network bridge (nl_tap_bridge.py, HELIX_BUSY=1) spins on one core and is the only thing that drains the
 # FPGA's receive buffer.  When the DisplayPort decoder (3 threads) or other work preempted it, whole received slots were lost in the
@@ -134,23 +132,23 @@ for i in $(seq 1 40); do grep -qaE 'ONEWAY_READY|FATAL' "$D/fdx.log" 2>/dev/null
 grep -qa ONEWAY_READY "$D/fdx.log" && break
 echo "START_RETRY $attempt: $(grep -a 'DMA error' /dev/shm/bridge_run.log | tail -1) | $(grep -av '^Connected' "$D/fdx.log" | head -2 | tr '\n' ' ')"; cp "$D/fdx.log" "/dev/shm/fdx_failed_${N}_$attempt.log" 2>/dev/null
 done
-# 2026-11-19 (Claude, siclink): NVAR = multiplier on the CE noise-variance scaling (scaling_nVar, CE R2[31:16] at 0xB0002004),
+# 2026-11-19: NVAR = multiplier on the CE noise-variance scaling (scaling_nVar, CE R2[31:16] at 0xB0002004),
 #   i.e. stronger MMSE regularisation.  Default 4.  Reason: the PTRS output is 4x its input without saturation, so an MMSE output
 #   sample > 8191 wrapped around; every host-rejected TB in the observer runs BD1-BD4 had such a sample.  Interleaved test NW1
 #   (same session, 60 s segments): bad TB copies x1 ~2 %, x2 0.08 %, x4 0.01 %; x16 is worse (8 %, too much MMSE bias).
 #   NVAR=1 keeps the old value.  Written once after READY (bit loaded, fdx configured the receiver); fdx did not rewrite it in 600 s.
 NVAR=${NVAR:-4}
 if [ "$NVAR" != 1 ]; then sudo $PY -c "import mmap,os; fd=os.open('/dev/mem',os.O_RDWR|os.O_SYNC); m=memoryview(mmap.mmap(fd,0x1000,offset=0xB0002000)).cast('I'); v=m[1]; b=v>>16; n=min(32767,int(round(b*$NVAR))); m[1]=(n<<16)|(v&0xFFFF); print('CE_NVAR x$NVAR',b,'->',m[1]>>16)" 2>&1 | tail -1; fi
-# 2026-11-21 (Claude, HANDOFF_20261121 4-5): one-shot RFDC readback (DSA/VOP/inverse sinc/mixers/status + ADC cal coefficients) after every
+# 2026-11-21: one-shot RFDC readback (DSA/VOP/inverse sinc/mixers/status + ADC cal coefficients) after every
 #   bit load -> $D/rfdc_snap.jsonl (recover.sh appends 'recover<k>').  Read-only, ~3 s.  RFSNAP=0 skips it.
 if [ "${RFSNAP:-1}" = 1 ] && [ -e $W/sic/bidi/rfdc_snap.py ]; then sudo env BOARD=RFSoC4x2 XILINX_XRT=/usr $PY $W/sic/bidi/rfdc_snap.py $W/helix_nlsg_$BIT.bit $D/rfdc_snap.jsonl load 2>&1 | tail -1; fi
-# 2026-11-20 (Claude, HANDOFF_20261120c 3.1-2) GUARD=1|dry (default 0 = off): fast SIC recovery after converter events, sic9xc only
+# 2026-11-20 GUARD=1|dry|0 (default 1 = on): fast SIC recovery after converter events, sic9xc only
 #   (it needs the SIC measurement unit, observer BID 0x0C).  An observer reader recording only that tap (EN_MASK bit 24, small) writes
 #   <run>/xc.bin in RAM, sic/bidi/sic_guard.py follows it (S2 trigger -> coefficients x g, or a rate-limited refit; dry = log only;
 #   log <run>/guard.jsonl).  GUARD_OBS=<file>: a test already runs its own full observer reader -> no second reader, follow that file.
 #   recover.sh stops both before a bit reload and restarts them afterwards.  GUARD_BG=<dB> (e.g. -28): also refit in the background when
 #   the S2 median of the last 3 s stays above it (adaptation study, default off).
-case "${GUARD:-1}:$BIT" in 1:sic9xc*|dry:sic9xc*)   # 2026-11-20 D6: GUARD on by default (GUARD=0 turns it off)
+case "${GUARD:-1}:$BIT" in 1:sic9xc*|dry:sic9xc*)
   # 2026-11-20: the xc capture lives outside the run directory (persist.sh copies that to the SD card; ~60-100 MB per run filled the Mac side)
   GX=/dev/shm/guard_$N; sudo rm -rf $GX; mkdir -p $GX; chmod 777 $GX; GOBS=${GUARD_OBS:-$GX/xc.bin}
   [ -z "${GUARD_OBS:-}" ] && (cd $W/obs && sudo setsid nohup env BOARD=RFSoC4x2 XILINX_XRT=/usr $PY obs_reader.py --seconds $((SEC + 400)) --win-len 65535 --idle-to 4096 --en-mask 0x1000000 --stop-file $GX/obs_stop --out $GOBS > $D/obs_xc.log 2>&1 < /dev/null &)
@@ -164,7 +162,7 @@ case "${GUARD:-1}:$BIT" in 1:sic9xc*|dry:sic9xc*)   # 2026-11-20 D6: GUARD on by
 if [ -n "$RXSEL" ]; then sudo $PY -c "import mmap,os; fd=os.open('/dev/mem',os.O_RDWR|os.O_SYNC); m=memoryview(mmap.mmap(fd,0x1000,offset=0xB0009000)).cast('I'); m[2]=$RXSEL|(${PSS_NODISC:-0}<<1); print('SSB_R2',hex(m[2]))" 2>&1 | tail -1; fi   # SSB R2: bit0 = detect PSS1, bit1 = no discrimination
 if [ "${VIEW:-1}" = 1 ]; then (setsid nohup $PY sic/bidi/view_server.py "$D" 18750 $((SEC + 300)) > "$D/view.log" 2>&1 < /dev/null &); fi
 # 2026-11-15: SIC demo API (port 18751, demo page /), started only now that the bit is loaded (see sic_api.py SAFETY).  Both boards: node 1
-# (Mac side) in full mode (measurements + page), node 0 (PC side) switch-only (the Mac's page reaches it through an ssh reverse tunnel,
+# (Mac side) in full mode (measurements + page), node 0 (PC side) switch-only (the Mac's page reaches it through an ssh tunnel,
 # see README).  SIC_API=0 turns it off.
 if [ "${SIC_API:-1}" = 1 ]; then (sudo setsid nohup env HELIX_NODE=$NODE $PY sic/bidi/sic_api.py > /dev/shm/sic_api.log 2>&1 < /dev/null &); fi
 if [ "${VIEW_DP:-0}" = 1 ]; then
@@ -174,7 +172,7 @@ if [ "${VIEW_DP:-0}" = 1 ]; then
   else   # 2026-11-15: ffmpeg -> SDL2, untimed: a frame is shown as soon as it is decoded (no player queue); measured display lag 0-0.9 s
   # 2026-11-17: '-flags low_delay' switched the decoder's frame threading off: one core decoded and converted, 20 fps for a 25 fps camera, so
   # the screen fell ~1 s behind every 4 s and dp_feed jumped to the next IDR (run V1: 135 jumps in 10 min).  Frame threads (2 frames =
-  # 80 ms of decoder delay) reach 35 fps on the DisplayPort screen (feat/RESULTS_20261117.md).
+  # 80 ms of decoder delay) reach 35 fps on the DisplayPort screen.
   (sudo setsid nohup bash -c "$PY $W/sic/bidi/dp_feed.py '$D/received.h264' ${DP_MAXLAG:-150000} 2>'$D/dp_feed.log' | env DISPLAY=:0 XAUTHORITY=$AUTH SDL_VIDEODRIVER=x11 SDL_RENDER_DRIVER=software timeout $((SEC + 120)) ffmpeg -hide_banner -loglevel error -nostdin -fflags nobuffer -probesize 65536 -analyzeduration 0 -f h264 -framerate 25 $DP_SKIP -threads ${DP_THREADS:-3} -thread_type frame -skip_loop_filter all -i pipe:0 -vf ${DP_VF:-framestep=2,format=rgb565le} -vsync 0 -f sdl2 -window_fullscreen 1 'HELIX received'" > "$D/dp.log" 2>&1 < /dev/null &)
   fi
 fi

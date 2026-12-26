@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Board-side access to the SIC block (helix_nlsg_sic1.bit, AXI-Lite 0xB0013000) through /dev/mem.
-NOT YET RUN ON THE BOARD.  Needs root.  Does not load a bitstream and does not touch RFDC or clocks.
+"""Board-side access to the SIC block (AXI-Lite 0xB0013000) through /dev/mem.
+Needs root.  Does not load a bitstream and does not touch RFDC or clocks.
   sic_ctl.py status
   sic_ctl.py enable | disable
   sic_ctl.py delay <samples>                (reference delay register; total = value + 10)
@@ -19,7 +19,7 @@ class Sic:
         self.w = memoryview(self.m).cast('I')      # one 32-bit bus access per read/write
         ident = self.rd(0x00)
         if ident != 0x51C00001:
-            raise SystemExit(f'SIC block not found at {BASE:#x} (ID {ident:#010x}); is helix_nlsg_sic1.bit loaded?')
+            raise SystemExit(f'SIC block not found at {BASE:#x} (ID {ident:#010x}); is helix_nlsg_sic9xc.bit loaded?')
         info = self.rd(0x04)
         self.taps, self.dw, self.cw, self.cf = info & 0xFF, (info >> 8) & 0xFF, (info >> 16) & 0xFF, info >> 24
 

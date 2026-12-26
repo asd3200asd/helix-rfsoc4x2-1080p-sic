@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SIC guard: fast recovery after converter events, for the normal two-way flow.  Claude 2026-11-20 (HANDOFF_20261120c 3.1-2).
+"""SIC guard: fast recovery after converter events, for the normal two-way flow.  Claude 2026-11-20.
   sudo <pynq python> sic_guard.py --obs <capture being written by obs_reader (needs BID 0x0C, EN_MASK bit 24, i.e. BIT=sic9xc)>
                                   --log <jsonl> [--dry] [--refit-min-s 10] [--s2-db -20] [--eps-db -20]
 Decision rule: sic_guard_core.Guard (S2 trigger -> g / eps -> 'gain' | 'noop' | 'refit'); validated offline on E1T1 (guard_replay.py).

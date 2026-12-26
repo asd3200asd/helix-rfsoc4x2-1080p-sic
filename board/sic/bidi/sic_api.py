@@ -19,7 +19,7 @@ The monitor registers (power of the whole ADC signal before/after the block, ~17
 read back from the PL where possible) and 'phy' (sync, CFO, QPSK constellation, EVM of the remote signal from up to 3 SIC-output captures a
 second, see phy_view.py; only while the page is open, i.e. /api/stats requested in the last 5 s).  Node 0 (PC side) 'switch': only the SIC
 switch and its state, no measurement and no link statistics, so the PC-side board spends nothing on the demo; the Mac's page reaches it
-through an ssh reverse tunnel (Mac localhost:18761 -> PC -> PC-side board :18751).
+through an ssh tunnel (Mac localhost:18761 -> PC-side board :18751, see README).
 SAFETY: reading a PL register while the bitstream is being (re)loaded hangs the CPU.  bidi_run.sh starts this service after the bit is
 loaded and kills it before the next load; in addition it touches the PL only while fdx_bidi_claude is running and exits 15 s after it ends.
 """
@@ -128,6 +128,8 @@ def loop():
         if alive['ok']: alive['last'] = t
         elif t - alive['last'] > 15: os._exit(0)
         if MODE != 'full':                                   # 'switch': SIC state only
+            fe = fdx_env() if alive['ok'] and 'qm' not in state else None      # carrier of this run, read once (the service starts with every run)
+            if fe: state.update(freq_mhz=fe['freq_mhz'], qm=fe['qm'])
             with lock: state.update(run=D and os.path.basename(D), sic=(s.rd(0x08) & 1) if alive['ok'] else state['sic'], t=round(t, 1))
             time.sleep(max(0.2, 1.0 - (time.time() - t))); continue
         if alive['ok']:

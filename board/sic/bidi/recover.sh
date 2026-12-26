@@ -12,13 +12,13 @@ N=$1; K=$2
 W=/home/xilinx/claude_nlsg_20261110; D=$W/sic/bidi/$N; PY=/usr/local/share/pynq-venv/bin/python3
 cd $W || exit 1
 echo "$(date +%T.%N | cut -c1-12) RECOVER $K start"
-# 2026-11-21 (Claude, HANDOFF_20261121 4-2 diagnostics): flag file /tmp/recover_soft_<run> -> no bit reload, no service restart: return
+# 2026-11-21 (diagnostics): flag file /tmp/recover_soft_<run> -> no bit reload, no service restart: return
 # at once so the supervisor loop only starts a new fdx instance (fdx_r$K.log).  Separates "program restart" from "bit reload".
 if [ -e "/tmp/recover_soft_$N" ]; then echo "$(date +%T.%N | cut -c1-12) RECOVER $K SOFT (flag /tmp/recover_soft_$N): fdx restart only"; exit 0; fi
 # Patterns anchored on the python process: the camera waiter's bash command line also contains "sic/bidi/orchestrate2.py" (test k7).
 PLP="^$PY sic/bidi/([o]rchestrate2|[s]ic_api)\.py"
 sudo pkill -KILL -f "$PLP"   # both map the PL (and the old schedule would switch the SIC off later)
-# 2026-11-20 (Claude, HANDOFF_20261120c 3.1-1): the observer / RF-event readers map the PL too.  Save their command lines, stop them
+# 2026-11-20: the observer / RF-event readers map the PL too.  Save their command lines, stop them
 # before the reload, restart them once the new fdx is READY (output file gets the suffix _r$K so the old capture is kept).
 OBSP='python3 .*([o]bs_reader|[e]1_events|[t]smap|[r]fdc_obs|[s]ic_guard)\.py'
 : > "$D/recover${K}_readers.txt"
@@ -45,7 +45,7 @@ if [ "${SIC_API_ON:-0}" = 1 ]; then (sudo setsid nohup env HELIX_NODE=$NODE $PY 
 # the reload reset it to 126), then restart the saved PL readers.
 (sudo setsid nohup bash -c "for i in \$(seq 1 240); do grep -qa ONEWAY_READY '$D/fdx_r$K.log' 2>/dev/null && break; sleep 0.25; done
   if [ '${NVAR:-4}' != 1 ]; then $PY -c \"import mmap,os; fd=os.open('/dev/mem',os.O_RDWR|os.O_SYNC); m=memoryview(mmap.mmap(fd,0x1000,offset=0xB0002000)).cast('I'); v=m[1]; b=v>>16; n=min(32767,int(round(b*${NVAR:-4}))); m[1]=(n<<16)|(v&0xFFFF); print('CE_NVAR x${NVAR:-4}',b,'->',m[1]>>16)\"; fi
-  # 2026-11-21 (Claude, HANDOFF_20261121 4-2): the reload also resets SSB R2 (RX PSS select).  bidi_run.sh writes it once after READY
+  # 2026-11-21: the reload also resets SSB R2 (RX PSS select).  bidi_run.sh writes it once after READY
   # (PSS=split: node 0 looks for PSS1, node 1 for PSS0); without it the reloaded board looked for its OWN PSS (self-reception, ~500 bad
   # copies/s) and the link never came back after a one-sided RECOVER (kRC2 RS1, RC_RC*).
   if [ -n '${RXSEL:-}' ]; then $PY -c \"import mmap,os; fd=os.open('/dev/mem',os.O_RDWR|os.O_SYNC); m=memoryview(mmap.mmap(fd,0x1000,offset=0xB0009000)).cast('I'); m[2]=${RXSEL:-0}|(${PSS_NODISC:-0}<<1); print('SSB_R2',hex(m[2]))\"; fi
