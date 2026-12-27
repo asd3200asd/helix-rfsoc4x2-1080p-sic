@@ -224,7 +224,7 @@ PC 端板子要接螢幕的話，再執行 `pgrep -a Xorg`，有輸出才表示�
 
     vivado -mode batch -source fpga/scripts/build_sic12d.tcl
 
-輸出在 `fpga/out/`。Release 的 bit：WNS +0.028 ns、WHS +0.001 ns；LUT 36.4 %、BRAM 61.9 %。原本的建置參考了前一次的布局結果；從乾淨下載的 repo 已確認可以產生全部 IP 並展開整個設計（無缺檔、無錯誤）；完整的合成與布線**還沒有跑過**，時序可能需要多試幾種實作策略。
+輸出在 `fpga/out/`。Release 的 bit：WNS +0.028 ns、WHS +0.001 ns；LUT 36.4 %、BRAM 61.9 %。2026-12-27 從乾淨下載的 repo 用上面這一行完整做出過 bit：約 2 小時，時序有過（WNS +0.066 ns、WHS +0.010 ns；LUT 36.0 %、BRAM 61.9 %）。它和 Release 的 bit 不是同一顆（Release 那顆參考了前一次的布局結果），而且**還沒有在板子上跑過**；要直接用請拿 Release 的。
 
 ## 目錄
 
