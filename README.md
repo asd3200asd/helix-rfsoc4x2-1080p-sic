@@ -92,6 +92,8 @@
 
 ## 安裝
 
+> **真板安裝紀錄（2026-12-27）：** 照下面第 1、3、4 步，從 GitHub 下載、編譯、載入到兩片板子，都成功；第 2 步的套件和 sudo 是板子原本就設好的，**不是全新 SD 卡**。影片：PC 端→Mac 端收得到；Mac 端→PC 端在相距 35 cm（比建議的遠）時漏很多。PC 端那次沒接攝影機，用測試影片代替。照建議的 10～15 cm、兩支攝影機都接上，還沒有重測。
+
 ### 1. 下載（控制電腦）
 
     git clone --depth 1 https://github.com/asd3200asd/helix-rfsoc4x2-1080p-sic.git
@@ -124,10 +126,11 @@
 
     B='ssh xilinx@<板子>'
     W=/home/xilinx/claude_nlsg_20261110
-    COPYFILE_DISABLE=1 tar -C board -cf - . | $B "mkdir -p $W && tar -C $W -xf -"
-    $B "cd $W && gcc -O2 -shared -fPIC nl_bridge_core.c -o libnlbridge.so"
-    $B "cd $W/host && cmake -S src -B build && cmake --build build --target HELIX"
-    $B "cd $W/host && g++ -O3 -std=c++17 src/examples/fdx_bidi_claude.cpp src/examples/helpers.cpp build/libHELIX.a -pthread -o build/fdx_bidi_claude"
+    $B "mkdir -p $W"
+    COPYFILE_DISABLE=1 tar -C board -cf - . | $B "tar -C $W -xmf -"
+    $B "bash $W/build_host.sh"
+
+最後一行要是 `BUILD_OK`，大約 1 分鐘。要經過跳板的板子，`B` 就寫成 `B='ssh user@<跳板> ssh xilinx@<板子>'`。
 
 ### 4. 檢查（在板子上，還沒開始傳輸時）
 
@@ -183,7 +186,7 @@ PC 端板子要接螢幕的話，再執行 `pgrep -a Xorg`，有輸出才表示�
     export B0='ssh xilinx@<PC 端板子>' B1='ssh xilinx@<Mac 端板子>'
     for f in 1649.950 1649.960 1649.970 1649.980 1649.990 1650.000 1650.010 1650.020 1650.030 1650.040 1650.050; do
       echo "== PC $f MHz"
-      F0=$f bash tools/run_pair.sh cal_$(date +%m%d_%H%M%S) 30 | grep ONEWAY_RESULT
+      F0=$f RECOVER=0 ONEWAY_STUCK_N=100000 bash tools/run_pair.sh cal_$(date +%m%d_%H%M%S) 30 | grep ONEWAY_RESULT
     done
 
 1. 每個頻率會印兩行，第一行是 PC 端收到的，第二行是 Mac 端收到的。算 `rx_bad` ÷ `rx_packets`，**兩行都要低**才算好。出現 `STOP:` 或沒印滿兩行，就是那個頻率沒跑起來。
@@ -191,6 +194,14 @@ PC 端板子要接螢幕的話，再執行 `pgrep -a Xorg`，有輸出才表示�
 3. 之後每次執行都加上找到的值，例如 `F0=1649.990`。
 
 可以容許差多少還沒有量過，所以請挑兩邊都低的中間點，不要挑邊緣。
+
+**同樣兩片板子，隔一段時間也要重找。** 2026-12-27 用測試那兩片重裝，1649.985 MHz 時 Mac 端→PC 端完全收不到，改到 1650.005～1650.010 MHz 才開始收到。
+
+找頻率時的 `RECOVER=0` 會關掉自動重載。完全收不到對方時，程式會自動重載 FPGA；那次測試中，PC 端板子有兩次在差不多這個時間當機，關掉後沒有再發生（原因還沒確認）。板子連不上時請斷電重開。
+
+### 訊號太弱時
+
+先確認兩片板子的天線相距 10～15 cm，再試多送幾份：`REPEAT=4`。2026-12-27 在 35 cm 測，頻率找好後 Mac 端→PC 端還是漏掉很多。那個距離下最好的一次是 `REPEAT=4` 加發射增益 `TXG=1.41`（+3 dB），仍漏 15%。
 
 ### Mac 端展示頁
 

@@ -6,7 +6,7 @@
 #   F0/F1: carrier in MHz of board 0 / board 1.  The defaults 1649.985 / 1650 fit the two boards this was tested with; other boards need
 #          their own F0 (see README).
 #   <run>: a new name every time; the script stops if either board already has a run with that name.
-#   The tested settings are the defaults of bidi_run.sh; IFG, HOLDOFF, REPEAT, AGC, RXN, BUSY, BIT, SIC_API, VSIZE, GUARD, NVAR, SAVE_VIDEO, QM, MHASH set here are passed on; VIEW_DP=1 goes to board 0 (PC side) only.
+#   The tested settings are the defaults of bidi_run.sh; IFG, HOLDOFF, REPEAT, AGC, RXN, BUSY, BIT, SIC_API, VSIZE, GUARD, NVAR, SAVE_VIDEO, QM, MHASH, RECOVER, ONEWAY_STUCK_N, TXG set here are passed on; VIEW_DP=1 goes to board 0 (PC side) only.
 #   While it runs, each board serves its received video at http://<board>:18750/ (see README: open it through an ssh tunnel).
 # If a board does not print ONEWAY_READY, the logs are shown, both boards are stopped and the script ends with exit code 1.
 # Afterwards each board's sic/bidi/<run>/ has source.h264 (its camera), received.h264 (the other board's camera),
@@ -19,7 +19,7 @@ die() { echo "STOP: $*" >&2; exit 1; }
 [[ $SEC =~ ^[1-9][0-9]*$ ]] || die "camera seconds '$SEC' is not a whole number"
 for v in F0 F1; do [[ ${!v} =~ ^[0-9]+(\.[0-9]+)?$ ]] || die "$v='${!v}' is not a frequency in MHz"; done
 W=/home/xilinx/claude_nlsg_20261110; D=$W/sic/bidi/$RUN
-ENV=""; for v in IFG HOLDOFF REPEAT AGC RXN BUSY BIT SIC_API VSIZE GUARD NVAR SAVE_VIDEO QM MHASH; do [ -n "${!v+x}" ] && ENV="$ENV $v=${!v}"; done
+ENV=""; for v in IFG HOLDOFF REPEAT AGC RXN BUSY BIT SIC_API VSIZE GUARD NVAR SAVE_VIDEO QM MHASH RECOVER ONEWAY_STUCK_N TXG; do [ -n "${!v+x}" ] && ENV="$ENV $v=${!v}"; done
 on() { local b=$1; shift; if [ "$b" = 0 ]; then $B0 bash -s <<< "$*"; else $B1 bash -s <<< "$*"; fi; }
 for n in 0 1; do
   case $(on $n "if [ ! -d $W/sic/bidi ]; then echo NOT_INSTALLED; elif [ -e $D ] || [ -L $D ] || [ -e /dev/shm/bidi/$RUN ]; then echo NAME_USED; else echo NAME_FREE; fi") in
