@@ -149,6 +149,10 @@
 | `CLOCKS_SET` | 時脈設好了 |
 | `LOADED` | FPGA 映像載入成功 |
 
+最後一行印 `STOP` 而不是 `LOADED`，代表上一次執行留下的服務還在用 FPGA。這時硬載入會讓板子當機，要先停掉：
+
+    sudo pkill -f '[h]elix_ctrl_service|[n]l_tap_bridge|[o]bs_reader|[s]ic_guard|[s]ic_api'
+
 PC 端板子要接螢幕的話，再執行 `pgrep -a Xorg`，有輸出才表示桌面在跑。
 
 ## 執行

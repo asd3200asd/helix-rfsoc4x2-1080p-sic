@@ -3,7 +3,11 @@
 # (set_clocks.sh): the observer registers sit in the adc_clk domain and an AXI read with that clock stopped hangs the PS.
 #   sudo python3 stepA_load_probe_sic9xc.py --load
 #   sudo python3 stepA_load_probe_sic9xc.py --obs-check [--obs SEC]     (bit already loaded, clocks running)
-import sys, time
+import re, subprocess, sys, time
+if "--load" in sys.argv:   # loading while another program reads the FPGA hangs the CPU (the board then needs a power cycle)
+    busy = [l for l in subprocess.run(["ps", "-eo", "pid=,args="], capture_output=True, text=True).stdout.splitlines()
+            if re.search(r"^\s*\d+ \S*(python3?\S* .*(helix_ctrl_service|nl_tap_bridge|obs_reader|sic_guard|sic_api|orchestrate2)\.py|build/fdx_)", l)]
+    if busy: sys.exit("STOP (error): not loading, these programs still use the FPGA (README, step 4):\n" + "\n".join(x[:120] for x in busy))
 from pynq import MMIO, Overlay
 def afi():
     out = {}
